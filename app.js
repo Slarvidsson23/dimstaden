@@ -275,11 +275,14 @@ function kortFoto(u,nr,av){const l=D.lage[u.id]||{},b=mina(u.id),k='not-'+u.id,g
   h('div',{c:'hit'},h('strong',{},u.plats),u.hitta?h('p',{},u.hitta):null,geo?h('p',{c:'lit'},'Koordinater: '+u.karta.replace(',',', ')):null,h('a',{c:'btn',target:'_blank',rel:'noopener',href:'https://www.google.com/maps/dir/?api=1&travelmode=walking&destination='+encodeURIComponent(vagmal(u))},'Visa vägen'),platsFor(u.id)?btn('Visa på vår karta',()=>visaPlats(platsFor(u.id).id)):null),
   u.vad?h('p',{},h('strong',{},'Fota: '),u.vad):null,u.tips?h('p',{c:'lit'},u.tips):null,u.svar?h('p',{c:'sagt'},'Claude: '+u.svar):null,
   b.length?h('div',{c:'bilder'},b.map((x)=>miniatyr(x))):null,status(u.id),
-  h('div',{c:'kn'},btn(b.length?'Lägg till fler':'Ta eller välj bild',()=>valjFil(u.id),'main',{disabled:!assets||!!U.arb[u.id]}),btn(l.gickinte?'Ångra':'Gick inte',()=>{spara('lage/'+u.id,{not:'',...l,gickinte:!l.gickinte});rita()})),
+  h('div',{c:'kn'},window.FRISTAENDE?tillClaude():btn(b.length?'Lägg till fler':'Ta eller välj bild',()=>valjFil(u.id),'main',{disabled:!!U.arb[u.id]}),btn(l.gickinte?'Ångra':'Gick inte',()=>{spara('lage/'+u.id,{not:'',...l,gickinte:!l.gickinte});rita()})),
   h('textarea',{id:k,rows:1,placeholder:'Anteckning till Claude','aria-label':'Anteckning om '+u.titel,oninput:(e)=>{U.utkast[k]=e.target.value},onblur:(e)=>{const t=e.target.value.trim();delete U.utkast[k];if(t!==(l.not||''))spara('lage/'+u.id,{gickinte:false,...D.lage[u.id],not:t})}},U.utkast[k]??l.not??''))}
-const status=(id)=>{const f=U.fel[id];return U.arb[id]?h('p',{c:'lit',role:'status'},U.arb[id]):f?h('div',{},h('p',{c:'fel'},f.t),btn('Försök igen',()=>{delete U.fel[id];skicka(id,f.filer)})):null};
+const status=(id)=>{const f=U.fel[id];return U.arb[id]?h('p',{c:'lit',role:'status'},U.arb[id]):f?h('div',{},h('p',{c:'fel'},f.t),f.filer&&btn('Försök igen',()=>{delete U.fel[id];skicka(id,f.filer)})):null};
 const miniatyr=(x)=>h('button',{type:'button',c:'mini',onclick:()=>{U.bild=x.id;U.tillbaka=U.vy;ga('admin-arkiv');scrollTo(0,0)}},h('img',{src:'/_blob/'+x.id,alt:x.tolk?.titel||'Uppladdad bild',loading:'lazy'}),x.tolk?h('span',{},x.tolk.titel):null);
-let mal='';function valjFil(id){mal=id;$('fil1').value='';$('fil1').click()}
+const tillClaude=()=>h('a',{c:'btn main',target:'_blank',rel:'noopener',href:'https://claude.ai/artifact/7vUcTWMCwF4cXZLBAtrPYq#admin-arkiv'},'Ladda upp i Claude');
+let mal='';async function valjFil(id){mal=id;delete U.fel[id];
+  if(!assets){U.arb[id]='Öppnar bildlagret …';rita();try{assets=await Promise.race([claude.use('assets'),new Promise((r)=>setTimeout(()=>r(null),8000))])}catch{}delete U.arb[id];U.fel[id]=assets?{t:'Nu är bildlagret öppet. Tryck på knappen igen.'}:{t:'Bildlagret går inte att nå härifrån. Ladda om sidan, eller bifoga bilderna direkt i chatten med Claude.'};return rita()}
+  $('fil1').value='';$('fil1').click()}
 async function krymp(f){try{const b=await createImageBitmap(f,{imageOrientation:'from-image'}),s=Math.min(1,3000/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=Math.round(b.width*s);c.height=Math.round(b.height*s);c.getContext('2d').drawImage(b,0,0,c.width,c.height);b.close();const o=await new Promise((r)=>c.toBlob(r,'image/jpeg',.88));if(o)return{blob:o,w:c.width,h:c.height}}catch{}if(/jpeg|png|webp/.test(f.type))return{blob:f,w:0,h:0};throw new Error('format')}
 async function skicka(id,filer){const kvar=[];let sista='';for(let i=0;i<filer.length;i++){U.arb[id]=`Skickar bild ${i+1} av ${filer.length} …`;rita();
   try{let pos=null;try{const g=await exifr.gps(filer[i]);if(g&&isFinite(g.latitude)&&isFinite(g.longitude))pos={lat:g.latitude,lon:g.longitude}}catch{}
@@ -314,7 +317,7 @@ V['admin-arkiv']=()=>{const L=Object.entries(D.bilder).map(([id,b])=>({...b,id})
     h('div',{c:'kn'},bildOk?btn(t?'Tolka om':'Tolka bilden',()=>tolka([id]),'main',{disabled:!!U.arb.tolk}):null,tva('b-'+id,'Ta bort','Ta bort för gott?',async()=>{try{await db.doc('bilder/'+id).delete();delete D.bilder[id];U.bild='';await assets.delete(id)}catch{nat='Bilden gick inte att ta bort helt.';visaNat()}rita()}))]}
   const S=D.samband.senaste,v=L.filter((b)=>U.arkiv==='alla'||(U.arkiv==='nya'?!b.tolk:U.arkiv==='fria'?!b.uppdrag:true));
   return[h('h1',{},'Arkivet'),h('p',{c:'ing'},L.length?`${L.length} bilder, ${L.length-otolk.length} tolkade.`:'Fota vad du vill. Claude tolkar, sorterar och föreslår vad det kan bli.'),
-  h('div',{c:'kn'},btn('Ladda upp bilder',()=>valjFil('fritt'),'main',{disabled:!assets||!!U.arb.fritt}),bildOk&&otolk.length&&!U.tolkar?btn(`Tolka ${Math.min(10,otolk.length)} nya`,()=>tolka(otolk.slice(0,10).map((b)=>b.id)),'',{disabled:!!U.arb.tolk}):null,U.tolkar?btn('Stoppa',()=>{U.tolkar=false}):null,sample&&L.length-otolk.length>2?btn('Hitta samband',samband,'',{disabled:!!U.arb.tolk}):null),
+  h('div',{c:'kn'},window.FRISTAENDE?tillClaude():btn('Ladda upp bilder',()=>valjFil('fritt'),'main',{disabled:!!U.arb.fritt}),bildOk&&otolk.length&&!U.tolkar?btn(`Tolka ${Math.min(10,otolk.length)} nya`,()=>tolka(otolk.slice(0,10).map((b)=>b.id)),'',{disabled:!!U.arb.tolk}):null,U.tolkar?btn('Stoppa',()=>{U.tolkar=false}):null,sample&&L.length-otolk.length>2?btn('Hitta samband',samband,'',{disabled:!!U.arb.tolk}):null),
   status('fritt'),U.arb.tolk?h('p',{c:'lit',role:'status'},U.arb.tolk):null,U.msg?h('p',{c:'fel'},U.msg):null,
   S?.lista?.length?h('section',{c:'kort varm'},h('h2',{},'Samband'),S.lista.map((x)=>h('div',{c:'sam'},h('strong',{},`${x.titel} (${x.typ})`),h('p',{},x.varfor),x.saknas?h('p',{c:'lit'},'Saknas: '+x.saknas):null,h('div',{c:'bilder'},x.bilder.filter((i)=>D.bilder[i]).map((i)=>miniatyr({...D.bilder[i],id:i})))))):null,
   L.length?h('nav',{c:'fil','aria-label':'Filter'},[['alla','Alla'],['nya','Inte tolkade'],['fria','Fria foton']].map(([k,t])=>btn(t,()=>{U.arkiv=k;rita()},'',{'aria-pressed':String(U.arkiv===k)}))):null,h('div',{c:'bilder'},v.map(miniatyr)),
@@ -365,7 +368,7 @@ async function start(sparat){if(sparat)Object.assign(U,sparat,{arb:{},fel:{},tol
   window.claude?.hot?.snapshot?.(()=>{const{arb,fel,tolkar,karta,...x}=U;return JSON.parse(JSON.stringify(x))});
   const sen=setTimeout(()=>{if(!redo.uppdrag){redo.borta='Appen når inte sin databas just nu. Den visas så fort nätet svarar.';rita()}},10000);
   if(!window.claude){redo.borta='Öppna appen i Claude.';return rita()}
-  [db,assets]=await Promise.all([claude.use('db'),claude.use('assets')]);
+  claude.use('assets').then((a)=>{assets=a;rita()}).catch(()=>{});db=await claude.use('db');
   if(!db){clearTimeout(sen);redo.borta='Öppna appen inloggad i Claude.';return rita()}
   const slut=()=>{clearTimeout(sen);nat='Anslutningen bröts. Ladda om sidan.';visaNat()};
   for(const c of Object.keys(D))db.collection(c).onSnapshot((s)=>{if(s.empty&&s.metadata.fromCache)return;for(const k of Object.keys(D[c]))if(!ko[c+'/'+k]?.igang)delete D[c][k];s.docs.forEach((d)=>{if(!ko[c+'/'+d.id]?.igang)D[c][d.id]=d.data()});redo[c]=redo.klar=true;clearTimeout(sen);
